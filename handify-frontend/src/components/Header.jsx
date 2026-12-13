@@ -1,10 +1,5 @@
 import { Sparkle, ArrowRight } from './icons'
 
-/**
- * Top navigation bar.
- * - Shows "Log In" when logged out, "Log Out" when logged in.
- * - "Go Translate" button is hidden on the admin page (showTranslate=false).
- */
 export default function Header({ user, onLoginClick, onLogout, showTranslate, onTranslateClick }) {
   return (
     <header className="header" id="top">

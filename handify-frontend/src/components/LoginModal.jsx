@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Sparkle } from './icons'
 
-/**
- * Login modal (matches the "Login" Figma screen).
- * Calls onSubmit({ email, password }) — App.jsx decides the role.
- */
 export default function LoginModal({ onClose, onSubmit }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
 
-  // Close on Escape key
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)

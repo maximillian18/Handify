@@ -1,5 +1,3 @@
-// Simple inline SVG icons (no external dependency)
-
 export function Sparkle({ className }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

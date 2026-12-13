@@ -17,20 +17,11 @@ const STEPS = [
   },
 ]
 
-// ====== TITIK INTEGRASI AI ======
-// Alamat server AI (lihat server.py di folder proyek AI/temanmu).
-// Jalankan server itu dengan: python server.py  (default: ws://localhost:8000/ws)
 const AI_WS_URL = 'ws://localhost:8000/ws'
-// Seberapa sering frame kamera dikirim ke server AI (ms). 200ms = ~5 frame/detik.
 const FRAME_INTERVAL_MS = 200
-// Lebar maksimum frame yang dikirim ke server. Frame lebih kecil = kompres, kirim, dan
-// deteksi lebih cepat. Koordinat landmark ternormalisasi (0..1), jadi kerangka tetap pas.
 const MAX_SEND_WIDTH = 480
-// Tampilan mirror (seperti selfie): true = tangan kananmu muncul di sisi kanan layar.
-// Hanya memengaruhi TAMPILAN. Frame yang dikirim ke server tetap yang asli.
 const MIRROR_VIEW = true
 
-// Pasangan titik landmark tangan MediaPipe yang digambar sebagai garis
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -40,18 +31,15 @@ const HAND_CONNECTIONS = [
   [0, 17],
 ]
 
-/**
- * Customer / "Pelanggan" view = landing page + the live translator workspace.
- */
 export default function CustomerPage() {
   const [cameraOn, setCameraOn] = useState(false)
   const [recording, setRecording] = useState(false)
   const [translation, setTranslation] = useState('')
-  const chat = useChat()                 // chat bersama kasir <-> pelanggan (via server)
+  const chat = useChat()
   const cashierMsg = lastText(chat.messages, 'kasir')
   const history = formatHistory(chat.messages)
-  const [aiStatus, setAiStatus] = useState('terputus') // 'terputus' | 'menghubungkan' | 'terhubung'
-  const [aiLabel, setAiLabel] = useState('')            // label mentah hasil deteksi (untuk ditampilkan live)
+  const [aiStatus, setAiStatus] = useState('terputus')
+  const [aiLabel, setAiLabel] = useState('')
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -61,12 +49,11 @@ export default function CustomerPage() {
   const intervalRef = useRef(null)
   const lastStaticRef = useRef(null)
   const lastDynamicRef = useRef(null)
-  const busyRef = useRef(false)       // true = masih menunggu balasan server
+  const busyRef = useRef(false)
   const busySinceRef = useRef(0)
-  const recordingRef = useRef(false)  // versi ref dari `recording` (dipakai di onclose)
+  const recordingRef = useRef(false)
   const retryRef = useRef(null)
 
-  // ---- Camera control (real webcam preview) ----
   async function startCamera() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
@@ -86,8 +73,6 @@ export default function CustomerPage() {
   }
   const toggleCamera = () => (cameraOn ? stopCamera() : startCamera())
 
-  // ---- Gambar kerangka tangan (landmark MediaPipe) di atas video ----
-  // hands: [[ [x,y] x21 ], ...] dengan x,y 0..1 relatif ke frame asli kamera.
   function drawLandmarks(hands) {
     const canvas = overlayRef.current
     const video = videoRef.current
@@ -103,7 +88,6 @@ export default function CustomerPage() {
     const vh = video.videoHeight
     if (!hands || !hands.length || !vw || !vh) return
 
-    // Video memakai object-fit: cover, jadi koordinat dipetakan dengan skala + offset yang sama
     const scale = Math.max(cw / vw, ch / vh)
     const dx = (cw - vw * scale) / 2
     const dy = (ch - vh * scale) / 2
@@ -134,9 +118,8 @@ export default function CustomerPage() {
     }
   }
 
-  // ---- Koneksi WebSocket ke server AI (server.py) ----
   function connectAI() {
-    if (wsRef.current && wsRef.current.readyState <= 1) return // sudah ada / sedang connect
+    if (wsRef.current && wsRef.current.readyState <= 1) return
     setAiStatus('menghubungkan')
     const ws = new WebSocket(AI_WS_URL)
 
@@ -159,22 +142,19 @@ export default function CustomerPage() {
       }
       if (data.type !== 'result') return
       busyRef.current = false
-      // Kirim frame berikutnya segera setelah balasan tiba (tanpa menunggu timer),
-      // selama masih merekam. Mengurangi jeda tunggu antar frame.
       if (intervalRef.current) setTimeout(sendFrame, 0)
 
-      drawLandmarks(data.landmarks) // kosong/undefined -> kerangka dihapus
+      drawLandmarks(data.landmarks)
 
       if (data.n_hands === 0) {
-        // tangan tidak terdeteksi -> reset agar label yang sama bisa muncul lagi nanti
         lastStaticRef.current = null
         lastDynamicRef.current = null
         setAiLabel('')
         return
       }
 
-      const staticHit = data.static   // [label, confidence] | null
-      const dynamicHit = data.dynamic // [label, confidence] | null
+      const staticHit = data.static
+      const dynamicHit = data.dynamic
 
       const fmt = (g) => `${g[0]} (${Math.round(g[1] * 100)}%)`
       if (staticHit) setAiLabel(fmt(staticHit))
@@ -182,8 +162,6 @@ export default function CustomerPage() {
       else if (data.dynamic_guess) setAiLabel('tidak yakin: ' + fmt(data.dynamic_guess))
       else if (data.static_guess) setAiLabel('tidak yakin: ' + fmt(data.static_guess))
 
-      // Tambahkan ke kotak Terjemahan hanya saat labelnya BARU (bukan setiap frame),
-      // supaya tidak terus berulang selama tangan diam / gerakan masih tertahan.
       if (dynamicHit && dynamicHit[0] !== lastDynamicRef.current) {
         lastDynamicRef.current = dynamicHit[0]
         appendWord(dynamicHit[0])
@@ -208,14 +186,13 @@ export default function CustomerPage() {
     setTranslation((prev) => (prev ? prev.trim() + ' ' + word : word))
   }
 
-  // ---- Kirim frame kamera ke server AI secara berkala ----
   function sendFrame() {
     const video = videoRef.current
     const canvas = canvasRef.current
     const ws = wsRef.current
     if (!video || !canvas || !ws || ws.readyState !== WebSocket.OPEN) return
-    if (!video.videoWidth) return // video belum siap
-    if (busyRef.current && Date.now() - busySinceRef.current < 2000) return // masih menunggu balasan
+    if (!video.videoWidth) return
+    if (busyRef.current && Date.now() - busySinceRef.current < 2000) return
 
     const scale = Math.min(1, MAX_SEND_WIDTH / video.videoWidth)
     canvas.width = Math.round(video.videoWidth * scale)
@@ -254,7 +231,6 @@ export default function CustomerPage() {
     startSending()
   }
 
-  // ---- Translation panel actions ----
   function kirim() {
     const text = translation.trim()
     if (!text) return
@@ -270,7 +246,6 @@ export default function CustomerPage() {
     lastDynamicRef.current = null
   }
 
-  // Bersihkan kamera, pengiriman frame, dan koneksi AI saat halaman ditinggalkan
   useEffect(() => {
     return () => {
       stopCamera()
@@ -280,7 +255,6 @@ export default function CustomerPage() {
 
   return (
     <>
-      {/* ---------- Hero ---------- */}
       <section className="hero">
         <span className="badge">Penerjemah Bahasa Isyarat di Minimarket</span>
         <h1>
@@ -290,7 +264,6 @@ export default function CustomerPage() {
         <p>Membuat belanja di minimarket lebih mudah dan lebih mudah diakses melalui pengenalan bahasa isyarat.</p>
       </section>
 
-      {/* ---------- Cara Kerja ---------- */}
       <section className="section">
         <h2 className="section__title">Cara Kerja</h2>
         <div className="steps">
@@ -303,12 +276,10 @@ export default function CustomerPage() {
         </div>
       </section>
 
-      {/* ---------- Mari Terjemahkan ---------- */}
       <section className="section" id="translate">
         <h2 className="translate-title">Mari Terjemahkan!</h2>
 
         <div className="translate-grid">
-          {/* LEFT column */}
           <div className="stack">
             <div className="card">
               <div className="cam-head">
@@ -339,7 +310,6 @@ export default function CustomerPage() {
                 />
                 {!cameraOn && <span>Kamera mati</span>}
               </div>
-              {/* Canvas tersembunyi, dipakai untuk mengambil snapshot frame yang dikirim ke AI */}
               <canvas ref={canvasRef} style={{ display: 'none' }} />
 
               <button className="btn btn--grad btn--block" style={{ marginTop: 16 }} onClick={toggleRecord}>
@@ -364,7 +334,6 @@ export default function CustomerPage() {
             </div>
           </div>
 
-          {/* RIGHT column */}
           <div className="stack">
             <div className="card">
               <span className="panel-label">Terjemahan</span>

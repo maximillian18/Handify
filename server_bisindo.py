@@ -1,24 +1,3 @@
-"""
-Server WebSocket untuk frontend Handify (React) dengan DUA model:
-
-  - bisindo_model.pkl  : huruf & angka (Random Forest dari project_bisindo, satu frame)
-                         -> opsional; jika file tidak ada, hanya kata yang aktif
-  - bisindo_words.pkl  : kata (dinamis, urutan frame), hasil train_dynamic.py
-                         -> wajib
-
-Protokol (sesuai CustomerPage.jsx):
-  Frontend -> server : {"frame": "data:image/jpeg;base64,...."}
-  Server -> frontend : {"type": "result", "n_hands": int,
-                        "static": [label, confidence] | null,
-                        "dynamic": [label, confidence] | null,
-                        "landmarks": [[[x, y] x 21], ...]}   # untuk gambar kerangka tangan
-
-Cara jalan (root project, venv aktif):
-  pip install fastapi "uvicorn[standard]"
-  uvicorn server_bisindo:app --port 8000
-Hentikan dulu server lama yang memakai port 8000.
-"""
-
 import base64
 import os
 import time
@@ -30,8 +9,11 @@ import mediapipe as mp
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+import torch
+
 from dynamic_core import (FEATURE_VERSION, N_FEATURES, WINDOW_SECONDS as DEFAULT_WINDOW_SECONDS,
                           WordWindow, normalize_static_features)
+from lstm_model import load_word_model
 
 
 def env_bool(name, default):
@@ -44,34 +26,24 @@ def env_float(name, default):
     return default if v is None else float(v)
 
 
-# ---------------- Pengaturan ----------------
-# Semua bisa diubah tanpa edit kode, mis. di PowerShell sebelum uvicorn:
-#   $env:WORDS_FLIP="0"; $env:WORD_MIN_CONF="0.3"; uvicorn server_bisindo:app --port 8000
-#
-# Frame dari frontend TIDAK di-mirror. Datasetmu (kata) tampaknya direkam dalam
-# tampilan mirror/selfie, jadi default True. Kalau kata tidak pernah terbaca
-# padahal gerakannya benar, coba "0".
 WORDS_FLIP = env_bool("WORDS_FLIP", True)
-# Samakan dengan FLIP_FRAME di realtime_detection.py yang hasilnya bagus.
 STATIC_FLIP = env_bool("STATIC_FLIP", True)
 
-WORD_MIN_CONF = env_float("WORD_MIN_CONF", 0.6)     # naikkan jika muncul kata palsu
+WORD_MIN_CONF = env_float("WORD_MIN_CONF", 0.6)
 STATIC_MIN_CONF = env_float("STATIC_MIN_CONF", 0.6)
-STATIC_SMOOTH = max(1, int(env_float("STATIC_SMOOTH", 5)))   # rata-rata probabilitas N frame terakhir
+STATIC_SMOOTH = max(1, int(env_float("STATIC_SMOOTH", 5)))
 COOLDOWN_SECONDS = env_float("COOLDOWN_SECONDS", 1.5)
 WINDOW_SECONDS = env_float("WINDOW_SECONDS", DEFAULT_WINDOW_SECONDS)
-DEBUG_WORDS = env_bool("DEBUG_WORDS", True)         # cetak tebakan kata ke terminal
-DEBUG_TIMING = env_bool("DEBUG_TIMING", True)       # cetak rata-rata waktu proses per frame
-# --------------------------------------------
+DEBUG_WORDS = env_bool("DEBUG_WORDS", True)
+DEBUG_TIMING = env_bool("DEBUG_TIMING", True)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-words_bundle = joblib.load(os.path.join(BASE, "bisindo_words.pkl"))
-if words_bundle.get("feature_version") != FEATURE_VERSION:
-    raise RuntimeError("bisindo_words.pkl adalah model LAMA (fitur belum dinormalisasi). "
-                       "Jalankan: python train_dynamic.py")
-words_model = words_bundle["model"]
-words_model.n_jobs = 1   # satu sampel per prediksi: thread pool justru menambah overhead
+torch.set_num_threads(1)
+words_path = os.path.join(BASE, "bisindo_words.pt")
+if not os.path.exists(words_path):
+    raise RuntimeError("bisindo_words.pt tidak ditemukan. Jalankan: python train_dynamic.py")
+words_model = load_word_model(words_path)
 
 static_model = None
 static_path = os.path.join(BASE, "bisindo_model.pkl")
@@ -97,7 +69,6 @@ def make_hands():
 
 
 hands_words = make_hands()
-# Jika flip untuk huruf/angka berbeda, perlu satu deteksi tambahan.
 hands_static = hands_words if STATIC_FLIP == WORDS_FLIP else make_hands()
 
 
@@ -107,10 +78,6 @@ def detect(hands_obj, frame_bgr, flip):
 
 
 def slot_features(results):
-    """
-    Fitur 128 angka sama dengan dataset.csv:
-    slot 1 = tangan berlabel "Left", slot 2 = "Right", lalu 2 flag keberadaan.
-    """
     feat = np.zeros(N_FEATURES)
     handed = results.multi_handedness or []
     for lm, hd in zip(results.multi_hand_landmarks, handed):
@@ -124,8 +91,6 @@ def slot_features(results):
 
 
 def static_features(multi_hand_landmarks):
-    """Fitur mentah sama dengan build_features di extract_landmark.py, lalu dinormalisasi
-    dengan fungsi yang sama seperti di train_model.py."""
     hands_feats = []
     for hand_landmarks in multi_hand_landmarks:
         wrist = hand_landmarks.landmark[0]
@@ -162,7 +127,6 @@ def process(frame_bgr, window, state, now):
     state["t_mp"] = (time.perf_counter() - t_mp) * 1000
     n_hands = len(res_w.multi_hand_landmarks) if res_w.multi_hand_landmarks else 0
 
-    # Landmark untuk digambar frontend, dalam koordinat frame ASLI (sebelum di-flip).
     landmarks = []
     if n_hands:
         for lm in res_w.multi_hand_landmarks:
@@ -171,15 +135,14 @@ def process(frame_bgr, window, state, now):
                 for p in lm.landmark
             ])
 
-    dynamic_guess = None   # tebakan terbaik walau di bawah ambang (untuk debugging UI)
+    dynamic_guess = None
     static_guess = None
 
-    # ----- kata (dinamis) -----
     dynamic = None
     if n_hands:
         window.add(now, slot_features(res_w))
         if now >= state["cooldown_until"] and window.ready():
-            probs = words_model.predict_proba(window.features().reshape(1, -1))[0]
+            probs = words_model.predict_proba(window.sequence()[None])[0]
             order = np.argsort(probs)[::-1][:3]
             label = str(words_model.classes_[order[0]])
             conf = float(probs[order[0]])
@@ -188,7 +151,7 @@ def process(frame_bgr, window, state, now):
                 top = " | ".join(f"{words_model.classes_[i]} {probs[i]:.2f}" for i in order)
                 print(f"[kata] {top}   (ambang {WORD_MIN_CONF})")
             if conf >= WORD_MIN_CONF:
-                if state["pending"] == label:      # harus sama 2x berturut-turut
+                if state["pending"] == label:
                     dynamic = [label, conf]
                     window.clear()
                     state["pending"] = None
@@ -207,13 +170,11 @@ def process(frame_bgr, window, state, now):
         window.add(now, None)
         state["pending"] = None
 
-    # ----- huruf / angka (statis) -----
     static = None
     if dynamic is None and static_model is not None:
         res_s = res_w if hands_static is hands_words else detect(hands_static, frame_bgr, STATIC_FLIP)
         if res_s.multi_hand_landmarks:
             x = np.array(static_features(res_s.multi_hand_landmarks)).reshape(1, -1)
-            # Rata-ratakan probabilitas beberapa frame terakhir supaya confidence stabil.
             buf = state.setdefault("static_buf", deque(maxlen=STATIC_SMOOTH))
             buf.append(static_model.predict_proba(x)[0])
             avg = np.mean(buf, axis=0)
@@ -273,9 +234,6 @@ async def ws_endpoint(ws: WebSocket):
         pass
 
 
-# ---------------- Chat kasir <-> pelanggan ----------------
-# Riwayat disimpan di memori server (hilang jika server di-restart).
-# Satu ruang percakapan bersama untuk semua halaman yang terhubung.
 chat_history = []
 chat_clients = set()
 CHAT_MAX_MESSAGES = 200

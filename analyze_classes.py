@@ -1,14 +1,3 @@
-"""
-Bantu menebak kelas mana yang statis dan mana yang dinamis (bergerak).
-
-Cara pakai (dari root project, venv aktif):
-  python analyze_classes.py            -> tabel akurasi & sebaran per kelas
-  python analyze_classes.py montage    -> gambar contoh per kelas di folder montage/
-
-PENTING: ini heuristik, bukan bukti. Keputusan akhir tetap harus dicek dengan
-melihat montage dan, idealnya, referensi resmi BISINDO.
-"""
-
 import os
 import random
 import sys
@@ -69,7 +58,6 @@ def analyze():
 
     res = pd.DataFrame(rows)
 
-    # Heuristik: akurasi rendah DAN sebaran di atas median -> curiga dinamis
     med_spread = res["sebaran"].median()
     res["dugaan"] = np.where(
         (res["akurasi"] < 0.85) & (res["sebaran"] > med_spread),
@@ -121,7 +109,6 @@ def make_montage(per_label=8, size=160):
         while len(tiles) < per_label:
             tiles.append(np.zeros((size, size, 3), dtype=np.uint8))
 
-        # 2 baris x (per_label/2) kolom
         half = per_label // 2
         row1 = np.hstack(tiles[:half])
         row2 = np.hstack(tiles[half:per_label])

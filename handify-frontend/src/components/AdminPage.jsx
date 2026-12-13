@@ -2,11 +2,6 @@ import { useState } from 'react'
 import { Send, Trash } from './icons'
 import useChat, { formatHistory, lastText } from './useChat'
 
-/**
- * Admin / cashier view.
- * Send messages to the customer, read incoming customer messages, manage history.
- * Pesan dan riwayat dibagi lewat server (endpoint /chat di server_bisindo.py).
- */
 export default function AdminPage() {
   const [message, setMessage] = useState('')
   const chat = useChat()
@@ -32,7 +27,6 @@ export default function AdminPage() {
 
   return (
     <div className="admin-grid">
-      {/* LEFT column */}
       <div className="stack">
         <div className="card">
           <span className="panel-label">Pesan Untuk Pelanggan</span>
@@ -58,7 +52,6 @@ export default function AdminPage() {
         </button>
       </div>
 
-      {/* RIGHT column */}
       <div className="stack">
         <div className="card">
           <span className="panel-label">Pesan Dari Pelanggan</span>

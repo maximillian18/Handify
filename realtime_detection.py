@@ -5,12 +5,10 @@ import joblib
 
 from dynamic_core import normalize_static_features
 
-# Set False jika gambar dataset TIDAK di-mirror (lihat catatan di bawah).
-# collect_dataset.py memakai cv2.flip, jadi data buatan sendiri = True.
 FLIP_FRAME = True
 
 _obj = joblib.load("bisindo_model.pkl")
-model = _obj["model"] if isinstance(_obj, dict) else _obj   # model baru = dict
+model = _obj["model"] if isinstance(_obj, dict) else _obj
 
 mp_hands = mp.solutions.hands
 mp_draw = mp.solutions.drawing_utils
@@ -24,13 +22,6 @@ hands = mp_hands.Hands(
 
 
 def build_features(multi_hand_landmarks):
-    """
-    Ubah landmark tangan menjadi 126 fitur (2 tangan x 21 titik x xyz).
-    Tangan diurutkan dari kiri ke kanan di layar (berdasarkan x pergelangan),
-    BUKAN berdasarkan label handedness atau urutan deteksi.
-    Jika hanya 1 tangan, sisa fitur diisi 0.
-    FUNGSI INI HARUS IDENTIK DENGAN YANG ADA DI extract_landmark.py.
-    """
     hands_feats = []
 
     for hand_landmarks in multi_hand_landmarks:
@@ -44,14 +35,12 @@ def build_features(multi_hand_landmarks):
 
         hands_feats.append((wrist.x, feats))
 
-    # Urutkan kiri -> kanan di layar
     hands_feats.sort(key=lambda t: t[0])
 
     flat = []
     for _, feats in hands_feats:
         flat.extend(feats)
 
-    # Padding jika hanya 1 tangan
     flat.extend([0] * (126 - len(flat)))
 
     return flat[:126]
@@ -109,9 +98,3 @@ while True:
 
 cap.release()
 cv2.destroyAllWindows()
-
-# CATATAN:
-# Jika gambar dataset Kaggle tidak mirror (tidak di-flip) sedangkan webcam
-# di-flip, koordinat x akan terbalik dan akurasi webcam turun. Dalam kasus itu
-# set FLIP_FRAME = False, atau tambahkan cv2.flip(img, 1) di extract_landmark.py
-# sebelum cvtColor.
