@@ -1,0 +1,71 @@
+/* =========================================================
+   Handify — global styles, design tokens & resets
+   ========================================================= */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
+:root {
+  /* Brand palette (matched to the Figma) */
+  --primary: #4f46e5;
+  --primary-700: #4338ca;
+  --accent: #5b4bc4;
+
+  --ink: #16161f;
+  --ink-soft: #3c3c4c;
+  --muted: #8a8aa3;
+
+  --bg: #e6e9f8;
+  --surface: #ffffff;
+  --field: #edeefb;
+  --field-border: #cacbf2;
+  --outline: #574fe6;
+
+  --footer: #3b3270;
+
+  --danger: #b86a6a;
+  --danger-ink: #9a4545;
+  --danger-bg: #f4dede;
+  --danger-border: #e3b9b9;
+
+  --radius: 16px;
+  --radius-sm: 12px;
+
+  --grad: linear-gradient(135deg, #727cdf 0%, #4a2a93 100%);
+  --shadow-sm: 0 4px 14px rgba(40, 40, 90, 0.06);
+  --shadow: 0 16px 40px rgba(40, 40, 90, 0.16);
+
+  --font: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+* { margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root { min-height: 100vh; }
+
+button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+input, textarea { font-family: inherit; }
+a { text-decoration: none; color: inherit; }
+
+/* Accessible focus ring (this is an inclusive-access app) */
+.link-btn:focus-visible,
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.switch:focus-visible,
+.input:focus-visible,
+.field:focus-visible {
+  outline: 3px solid #a9a3f0;
+  outline-offset: 2px;
+}

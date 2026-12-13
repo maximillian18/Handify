@@ -1,0 +1,8 @@
+mediapipe==0.10.21
+numpy<2
+scikit-learn==1.7.2
+opencv-python
+joblib
+pandas
+fastapi
+uvicorn[standard]

@@ -1,0 +1,21 @@
+label,jumlah,akurasi,sering_tertukar_dengan,sebaran,dugaan
+Bisa,678,0.988,5,0.578,kemungkinan statis
+10,753,0.992,5,0.546,kemungkinan statis
+2,733,0.993,1,0.291,kemungkinan statis
+G,682,0.994,1,0.52,kemungkinan statis
+3,660,0.995,2,0.27,kemungkinan statis
+F,742,0.995,1,0.69,kemungkinan statis
+8,836,0.996,6,0.469,kemungkinan statis
+D,823,0.996,3,0.47,kemungkinan statis
+E,650,0.997,C,0.191,kemungkinan statis
+7,872,0.998,6,0.511,kemungkinan statis
+5,837,0.999,10,0.284,kemungkinan statis
+H,734,0.999,F,0.43,kemungkinan statis
+C,802,0.999,A,0.182,kemungkinan statis
+1,740,1.0,-,0.191,kemungkinan statis
+9,814,1.0,-,0.436,kemungkinan statis
+A,784,1.0,-,0.656,kemungkinan statis
+6,767,1.0,-,0.502,kemungkinan statis
+4,779,1.0,-,0.303,kemungkinan statis
+B,749,1.0,-,0.623,kemungkinan statis
+U,99,1.0,-,0.148,kemungkinan statis
