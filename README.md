@@ -4,8 +4,8 @@ Handify menerjemahkan bahasa isyarat BISINDO dengan kosakata terbatas antara pel
 Kamera menangkap tangan pelanggan, MediaPipe mengambil titik-titik tangan, lalu model AI akan menebak huruf, angka, atau kata.
 Hasilnya akan tampil di website lokal (`http://localhost:5173`)
 
-* **Backend (Python: library FastAPI dan WebSocket)** berada di file `"server_bisindo.py"` untuk menjalankan MediaPipe dan model AI.
-* **Frontend (React + Vite)** berada di folder `"handify-frontend"` berisi halaman Pelanggan dan Kasir.
+* **Backend (Python: library FastAPI dan WebSocket)** berada di file `server_bisindo.py` untuk menjalankan MediaPipe dan model AI.
+* **Frontend (React + Vite)** berada di folder `handify-frontend` berisi halaman Pelanggan dan Kasir.
 * Terdapat dua model AI: model statis (huruf dan angka) dan model dinamis / gerakan (kata).
 
 ## Cara Menjalankan Program
